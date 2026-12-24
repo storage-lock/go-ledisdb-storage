@@ -14,6 +14,10 @@ type LedisDBStorageOptions struct {
 	// KeyPrefix key 的前缀，用于隔离不同的锁实例
 	// 实际的 key 格式为：<KeyPrefix>:lock:<lockId>
 	KeyPrefix string
+
+	// TimeProvider 可选时间源。LedisDB 不支持 TIME 命令，默认用本机时间；
+	// 时钟未对齐的部署应注入 NTP 等外部时间源。
+	TimeProvider storage.TimeProvider
 }
 
 func NewLedisDBStorageOptions() *LedisDBStorageOptions {
@@ -33,6 +37,12 @@ func (x *LedisDBStorageOptions) SetKeyPrefix(keyPrefix string) *LedisDBStorageOp
 
 func (x *LedisDBStorageOptions) SetConnectionManager(connectionManager storage.ConnectionManager[*redis.Client]) *LedisDBStorageOptions {
 	x.ConnectionManager = connectionManager
+	return x
+}
+
+// SetTimeProvider 设置外部时间源，用于 GetTime。
+func (x *LedisDBStorageOptions) SetTimeProvider(timeProvider storage.TimeProvider) *LedisDBStorageOptions {
+	x.TimeProvider = timeProvider
 	return x
 }
 

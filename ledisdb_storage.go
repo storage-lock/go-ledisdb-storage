@@ -97,8 +97,10 @@ const StorageName = "ledisdb-storage"
 func (x *LedisDBStorage) GetName() string { return StorageName }
 
 // Capabilities 声明 LedisDB 存储支持的能力
-// Lua CAS + 轮询 Watch（LedisDB 没有 PUBLISH/SUBSCRIBE）；无服务端时间（TIME 不支持），
-// ReliableTime 由 GetTime 返回的本地时间满足，对齐 S3/memcache/KV/HTTP 的做法。
+// Lua CAS + 轮询 Watch（LedisDB 没有 PUBLISH/SUBSCRIBE）；
+// 无服务端时钟（TIME 不支持），ReliableTime 由本机时间代偿——
+// 同机房部署下可接受，时钟未对齐的部署必须通过 SetTimeProvider 注入外部时间源。
+// CAS 本身不依赖这个时间，偏差只影响租约过期判断的精度，不破坏互斥性。
 func (x *LedisDBStorage) Capabilities() []storage.StorageCapability {
 	return []storage.StorageCapability{
 		storage.CapabilityCAS,
@@ -188,8 +190,14 @@ func (x *LedisDBStorage) Get(ctx context.Context, lockId string) (string, error)
 	return result, nil
 }
 
-// GetTime LedisDB 不支持 TIME 命令，降级为本地时间。
-func (x *LedisDBStorage) GetTime(ctx context.Context) (time.Time, error) { return time.Now(), nil }
+// GetTime LedisDB 不支持 TIME 命令，默认降级为本地时间；
+// 若 options 注入了 TimeProvider（如 NTP），则优先使用它。
+func (x *LedisDBStorage) GetTime(ctx context.Context) (time.Time, error) {
+	if x.options != nil && x.options.TimeProvider != nil {
+		return x.options.TimeProvider.GetTime(ctx)
+	}
+	return time.Now(), nil
+}
 func (x *LedisDBStorage) Close(ctx context.Context) error                { return nil }
 
 // List 列出当前所有的锁信息
